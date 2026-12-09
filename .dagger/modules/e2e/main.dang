@@ -8,14 +8,14 @@ type E2e {
   Return the discovered fixture chart path through the imported Helm module.
   """
   pub fixtureChartPath(ws: Workspace!): String! {
-    helm().chart(ws, fixturePath).path
+    helm(ws: ws).chart(fixturePath).path
   }
 
   """
   Verify the imported Helm module discovers the fixture chart.
   """
   pub discoverFixtureChart(ws: Workspace!): Void @check {
-    let chart = helm().chart(ws, fixturePath)
+    let chart = helm(ws: ws).chart(fixturePath)
     if (chart.path != fixturePath) {
       raise "expected fixture chart path " + fixturePath + ", got " + chart.path
     }
@@ -26,20 +26,20 @@ type E2e {
   Run helm lint on the fixture Chart object.
   """
   pub lintFixtureChart(ws: Workspace!): Void @check {
-    helm().chart(ws, fixturePath).lint
+    helm(ws: ws).chart(fixturePath).lint
   }
 
   """
   Run workspace-level lint through the imported Helm module.
   """
   pub lintWorkspace(ws: Workspace!): Void @check {
-    helm().lint(ws)
+    helm(ws: ws).lint
   }
 
   """
   Run workspace-level template assertion through the imported Helm module.
   """
   pub assertTemplateWorkspace(ws: Workspace!): Void @check {
-    helm().assertTemplate(ws)
+    helm(ws: ws).assertTemplate
   }
 }

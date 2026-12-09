@@ -5,7 +5,7 @@ type Helm {
   """
   The version of Helm to use.
   """
-  pub version: String! = "4.3.1"
+  pub version: String!
 
   """
   Glob for chart values files to check as extra matrix dimensions.
@@ -13,24 +13,36 @@ type Helm {
   Defaults to Helm chart-testing's CI values convention:
   https://github.com/helm/chart-testing/blob/main/doc/ct_lint.md
   """
-  pub valuesGlob: String! = "ci/*-values.yaml"
+  pub valuesGlob: String!
 
   """
-  Discover Chart.yaml marker files at or below the client's working directory.
+  The Helm charts at or below the client's working directory.
   """
-  let chartYamlPaths(ws: Workspace!): [String!]! {
+  pub charts: [Chart!]!
+
+  # The charts are read here, so the checks hold them and not the workspace:
+  # they are the same checks for as long as the charts are the same.
+  new(
+    ws: Workspace!,
+    """
+    The version of Helm to use.
+    """
+    version: String! = "4.3.1",
+    """
+    Glob for chart values files to check as extra matrix dimensions.
+
+    Defaults to Helm chart-testing's CI values convention:
+    https://github.com/helm/chart-testing/blob/main/doc/ct_lint.md
+    """
+    valuesGlob: String! = "ci/*-values.yaml",
+  ) {
+    self.version = version
+    self.valuesGlob = valuesGlob
     # Discovery only needs the marker file; the containing directory is the
     # chart root used later for Helm commands.
-    ws
+    self.charts = ws
       .directory(".", include: ["**/Chart.yaml"])
       .glob("**/Chart.yaml")
-  }
-
-  """
-  Scan for Helm charts at or below the client's working directory.
-  """
-  pub charts(ws: Workspace!): [Chart!]! {
-    chartYamlPaths(ws)
       .map { chartYamlPath =>
         let rawPath = chartYamlPath.trimSuffix("Chart.yaml").trimSuffix("/")
         let path = if (rawPath == "") { "." } else { rawPath }
@@ -40,24 +52,27 @@ type Helm {
           valuesGlob: valuesGlob,
           # Helm treats the directory containing Chart.yaml as the chart
           # boundary. Mount it whole so values, templates, deps, CRDs, and
-          # files referenced via .Files are available to `helm lint`.
-          source: ws.directory(path),
+          # files referenced via .Files are available to `helm lint`. The
+          # include makes the read a copy identified by those files alone,
+          # not a view of the workspace.
+          source: ws.directory(path, include: ["**"]),
         )
       }
+    self
   }
 
   """
   Return one discovered chart by its path relative to the client's working
   directory.
   """
-  pub chart(ws: Workspace!, path: String!): Chart! {
+  pub chart(path: String!): Chart! {
     let cleanPath = path.trimSuffix("/")
     let cleanPath = if (cleanPath == "") {
       "."
     } else {
       cleanPath.trimPrefix("./").trimPrefix("/")
     }
-    let match = charts(ws).filter { chart => chart.path == cleanPath }[0]
+    let match = charts.filter { chart => chart.path == cleanPath }[0]
     if (match != null) {
       match
     } else {
@@ -68,8 +83,8 @@ type Helm {
   """
   Lint every Helm chart visible from the client's working directory.
   """
-  pub lint(ws: Workspace!): Void @check {
-    let layers = charts(ws).reduce(directory) { layers, chart =>
+  pub lint: Void @check {
+    let layers = charts.reduce(directory) { layers, chart =>
       layers.withDirectory(chart.path, chart.lintLayer)
     }
     layers.sync
@@ -79,8 +94,8 @@ type Helm {
   """
   Assert every discovered values file renders with helm template --dry-run=client.
   """
-  pub assertTemplate(ws: Workspace!): Void @check {
-    let layers = charts(ws).reduce(directory) { layers, chart =>
+  pub assertTemplate: Void @check {
+    let layers = charts.reduce(directory) { layers, chart =>
       layers.withDirectory(chart.path, chart.assertTemplateLayer)
     }
     layers.sync
